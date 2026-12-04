@@ -19,6 +19,7 @@
         <module>srp-row</module>
         <module>class-and-app-level</module>
         <module>workabstraction</module>
+        <module>tdd_max</module>
     </modules>
 
     <properties>

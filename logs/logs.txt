@@ -1,0 +1,132 @@
+1) Проверка пагинации в методе сервиса
+
+public List<Tax> getTax(Integer size, Integer page) {
+    if (size < 0 || page < 0 || size == null || page == null) {
+        throw new RuntimeException("Неправильно задана страница");
+      }
+
+      ...
+  }
+
+// В данном случае мы получаем дополнительные проверки на правильность заданного размера получаемой страницы данных.
+// Варианта исправления два: 1) Перенести это проверку на метод получения запроса в контроллер, что не может гарантировать, что в метод не попытается кто-то другой передать неправильные значения. 2) Добавить тип страницы, где при создании объекта этого типа будет допускаться создание только с изначально правильно заданными значениями
+
+public List<Tax> getTax(Page page)  {
+      
+}      
+
+class Page {
+    Integer size;
+    Integer page;
+
+    public Page(Integer size, Integer page) {
+        if (size < 0 || page < 0 || size == null || page == null) {
+          throw new RuntimeException("Неправильно задана страница");
+        }
+
+        ...
+      }
+  }
+
+2) Проверка наличия фото у отзыва с определенным весом
+
+public Feedback findMainFeedbacks() {
+    List<Feedback> feedbacks = feedbackDao.findFeedbackWithWeight(MAX_WEIGHT);
+
+    Image image = feedbacks.stream()
+    .map(f -> f.getImages())
+    .filter(i -> (i != null && ! i.isEmpty()))
+    .findAny()
+    .get();
+
+    if (image != null) {
+        log.error("Не найдено фото у весового отзыва");
+
+        throw new RuntimeException("Нет изображения у максимального веса отзыва");
+    }
+}
+
+// В данном случае мы ищем отзывы с максимальным весом для показа на определенной вкладке, максимальный вес предполагает наличие фотографии и определенного кол-ва символов в тексте.
+// На самом деле стоит вовсе убрать такую проверку и выставить систему типов, которая не будет позволять добавлять отзыв с весом, если он не соответствует условиям.
+
+class Feedback {
+    ...
+
+    public void setWeight(int weight) {
+        WeightRule rule = switch (weight) {
+            case MAX_WEIGHT -> this::maxWeightRules;
+            default -> this::noRule;
+        };
+
+        rule.apply(weight);
+    }
+}
+
+3) Проверка курсорной пагинации
+
+public List<Review> getRewiews(Long dateCreated, Long cursorId) {
+    if ((dateCreated == null) != (cursorId == null)) {
+        throw new InvalidPaginationException(...);
+    }
+
+    ...
+}
+
+// В данном случае передаем несколько параметров, которые могут быть null, и из-за этого создается множество комбинаций, которые не должны быть пропущены дальше
+// Возможно заменить на класс или record
+
+public record ReviewsCursor(long dateCreated, long cursorId);
+
+public List<Review> getRewiews(Optional<ReviewsCursor> cursor) {
+    if ((dateCreated == null) != (cursorId == null)) {
+        throw new InvalidPaginationException(...);
+    }
+
+    ...
+}
+
+4) Новый статус отзыва
+
+public void updateFeedback(Long id) {
+    ...
+
+    var reviewStatus = switch (status) {
+        case "CREATE" -> NEW
+        case "DECLINE", "BLOCKED" -> BLOCKED
+        default -> throw new IllegalStateException("Unexpected value");
+    }
+}
+
+// В данном случае создана ситуация, когда при появлении нового статуса мы можем уже сохранить его в базу и получить отложенную ошибку в методе, который с ним взаимодействует.
+// Можно перевести статусы на enum и убрать default ветку, тогда проект не сможет скомпилироваться
+
+public void updateFeedback(Long id) {
+    ...
+
+    var reviewStatus = switch (status) {
+        case CREATE -> NEW
+        case DECLINE, BLOCKED -> BLOCKED;
+    }
+}
+
+5) Проверка статуса выдачи награды за отзыв
+
+public void fail(RewardTaskPromo task, RewardStatus status) {
+    if (status != "DeliveryError" && status != "RETRY_EXHAUSTED") {
+        throw new IllegalStateException("Excepted terminal delivery status");
+    }
+
+    ...
+}
+
+// В данном случае проверяется статус задачи по выдачи промокода, но проверяются статусы незавершенной задачи, чтобы убрать проверку можно добавить тип статусов для завершения с ошибкой.
+
+public class TaskFailedStatus {
+    String statusType;
+}
+
+
+public void fail(RewardTaskPromo task, TaskFailedStatus failedStatus) {
+    ...
+}
+
